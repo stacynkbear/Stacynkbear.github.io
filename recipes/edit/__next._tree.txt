@@ -1,7 +1,7 @@
-:HL["/_next/static/chunks/0ys0xgaia5c6t.css","style"]
+:HL["/_next/static/chunks/1bxfkc51jpj51.css","style"]
 :HL["/_next/static/media/c0680f1bdb3a2e90-s.p.1gsd1jahc5dg_.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/_next/static/media/edb99fec956915f8-s.p.32sris142tqlb.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 3:[["children",{"s":"__PAGE__","h":160}]]
 2:[["children",{"s":"edit","h":96,"c":"$Q3"}]]
 1:[["children",{"s":"recipes","h":96,"c":"$Q2"}]]
-0:{"b":"l0uCO6_yge6SJcr7oP7vH","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"9abYmERL0GgvncXlcASLH","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
