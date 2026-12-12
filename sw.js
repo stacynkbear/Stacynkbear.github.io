@@ -1,3 +1,4 @@
+// Cache name follows precache.json so a recipe publish replaces the old shell.
 const FALLBACK_URLS = [
   "/",
   "/index.html",
