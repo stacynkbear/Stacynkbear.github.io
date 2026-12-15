@@ -8,6 +8,9 @@
 //   deposit = max(0, spending - money in before)
 //   leftover = money in before + deposit - spending
 //   next money in = leftover + paycheck that landed this week
+// A bill checked paid is left out of that week's spending, so the deposit
+// drops right away and the leftover carries forward. The typed balance
+// is not changed.
 (function (root, factory) {
   const api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
@@ -234,11 +237,13 @@
     let carryPay = 0;
     let started = false;
     const known = opts.startingCents != null && opts.startingCents !== "";
+    const paid = opts.paid || {};
     while (walk <= last) {
       const items = itemsForWeek(opts.bills, opts.budgets, walk);
       let spending = 0;
       let unknown = false;
       items.forEach(function (item) {
+        if (paid[item.key]) return;
         spending += item.amountCents;
         if (item.needsAmount && item.amountCents === 0) unknown = true;
       });
