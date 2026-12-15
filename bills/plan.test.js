@@ -187,6 +187,35 @@ eq(P.nextDepositISO("2026-12-15"), "2026-12-16", "Tuesday's next deposit");
 eq(P.nextDepositISO("2026-12-16"), "2026-12-16", "Wednesday is deposit day");
 eq(P.formatCents(150000), "$1,500.00", "format state tax");
 eq(P.formatCents(117925), "$1,179.25", "format deposit");
+const dec16Plan = {
+  bills: bills,
+  budgets: budgetsOff,
+  anchorISO: "2026-12-16",
+  startingCents: 103606,
+  paydayAnchorISO: "2026-09-11",
+  paydayCents: 200112,
+  weekStartISOs: ["2026-12-16", "2026-12-23"],
+};
+const beforeIrs = P.planWeeks(dec16Plan);
+eq(beforeIrs[0].spendingCents, 264189, "Dec 16 total before paid");
+eq(beforeIrs[0].depositCents, 160583, "Dec 16 deposit before paid");
+eq(beforeIrs[0].moneyInCents, 103606, "typed balance");
+eq(beforeIrs[0].leftoverCents, 0, "no leftover before IRS is paid");
+const afterIrs = P.planWeeks(Object.assign({}, dec16Plan, { paid: { "irs:2026-12-16": true } }));
+eq(afterIrs[0].spendingCents, 14189, "IRS comes off the week total");
+eq(afterIrs[0].depositCents, 0, "deposit is covered after IRS");
+eq(afterIrs[0].moneyInCents, 103606, "typed balance stays");
+eq(afterIrs[0].leftoverCents, 89417, "leftover after paying IRS early");
+eq(afterIrs[1].fromLeftoverCents, 89417, "leftover carries to Dec 23");
+eq(afterIrs[1].fromPaycheckCents, 200112, "Dec 18 paycheck still counts next week");
+eq(afterIrs[1].moneyInCents, 289529, "Dec 23 money in");
+eq(afterIrs[1].depositCents, 0, "Dec 23 stays covered");
+eq(afterIrs[1].leftoverCents, 91346, "Dec 23 leftover grows");
+const unchecked = P.planWeeks(Object.assign({}, dec16Plan, { paid: {} }));
+eq(unchecked[0].spendingCents, 264189, "unchecking puts the IRS amount back");
+eq(unchecked[0].depositCents, 160583, "deposit returns");
+eq(unchecked[1].leftoverCents, 1929, "later leftover returns");
+
 eq(P.parseDollars("1,500.00"), 150000, "parse");
 eq(P.parseDollars(""), null, "empty parse");
 eq(P.parseDollars("0"), 0, "zero parse");

@@ -199,6 +199,7 @@
       startingCents: data.startingCents,
       paydayAnchorISO: data.paydayAnchorISO,
       paydayCents: data.paydayCents,
+      paid: data.paid,
       weekStartISOs: starts,
     });
     ensureExpanded(weeks, planMonth, today);
@@ -279,7 +280,7 @@
       + '<label class="stack" for="anchor-date" style="margin-top:12px">Or pick a date</label>'
       + '<input id="anchor-date" type="date" data-field="anchor-date" value="' + esc(data.anchorISO) + '">'
       + '<button type="button" class="textbtn" data-action="anchor-this" style="min-height:44px;padding:0;font-weight:760">Use ' + esc(P.prettyDate(P.nextDepositISO(today))) + '</button>'
-      + '<p class="help">This is the balance before you move money in that Wednesday morning. Leftover carries to the next Wednesday. A Friday paycheck is counted the Wednesday after it lands, not on the day you deposit. Paid checkmarks are reminders. They do not change the deposit.</p>'
+      + '<p class="help">This is the balance before you move money in that Wednesday morning. Leftover carries to the next Wednesday. A Friday paycheck is counted the Wednesday after it lands, not on the day you deposit. Checking a bill paid takes it off that week and the deposit right away. The balance you typed stays the same.</p>'
       + '</section>';
   }
 
