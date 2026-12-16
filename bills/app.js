@@ -128,6 +128,7 @@
   function view() {
     const h = location.hash.replace(/^#/, "");
     if (h === "setup") return { name: "setup" };
+    if (h === "bills") return { name: "list" };
     const m = /^(\d{4})-(\d{2})$/.exec(h);
     if (m) {
       const monthIndex = Number(m[2]) - 1;
@@ -175,7 +176,11 @@
   function render() {
     const y = ui.keepScroll ? window.scrollY : 0;
     const v = view();
-    app.innerHTML = v.name === "setup" ? setupHtml() : planHtml(v.year, v.monthIndex);
+    var html;
+    if (v.name === "setup") html = setupHtml();
+    else if (v.name === "list") html = listHtml();
+    else html = planHtml(v.year, v.monthIndex);
+    app.innerHTML = html;
     if (ui.keepScroll) window.scrollTo(0, y);
     ui.keepScroll = true;
     if (ui.focusBill) {
@@ -206,8 +211,11 @@
     const next = P.nextDepositISO(today);
     return ''
       + '<header class="topbar">'
-      + '<div class="brandrow"><div class="brand">' + logo() + '<span>Bills</span></div>'
-      + '<button type="button" class="widebtn" style="width:auto;min-height:48px;padding:0 16px;margin:0" data-action="setup">Setup</button></div>'
+      + '<div class="brandrow"><div class="brand">' + logo() + '<span>Bills</span></div></div>'
+      + '<div class="header-actions">'
+      + '<button type="button" class="widebtn secondary" data-action="all-bills">All bills</button>'
+      + '<button type="button" class="widebtn" data-action="setup">Setup</button>'
+      + '</div>'
       + '<div class="monthbar">'
       + '<button type="button" class="iconbtn" data-action="prev-month" aria-label="Previous month">‹</button>'
       + '<h1>' + esc(P.monthTitle(year, monthIndex)) + '</h1>'
@@ -400,6 +408,52 @@
       + '</div>';
   }
 
+  function ordinal(day) {
+    var n = day % 100;
+    if (n >= 11 && n <= 13) return day + "th";
+    var last = day % 10;
+    if (last === 1) return day + "st";
+    if (last === 2) return day + "nd";
+    if (last === 3) return day + "rd";
+    return day + "th";
+  }
+
+  function dueLabel(bill) {
+    if (bill.cadence === "yearly") {
+      var month = P.MONTHS[(Number(bill.dueMonth) || 1) - 1] || "";
+      return month + " " + bill.dueDay;
+    }
+    return ordinal(Number(bill.dueDay) || 1);
+  }
+
+  function listAmount(bill) {
+    if (bill.needsAmount && !bill.amountCents) return "Needs amount";
+    return P.formatCents(bill.amountCents || 0);
+  }
+
+  function listRow(bill) {
+    var off = bill.enabled === false;
+    return '<div class="list-row' + (off ? " off" : "") + '">'
+      + '<div class="bill-main"><span class="bill-name">' + esc(bill.name) + (off ? ' <span class="offmark">Off</span>' : "") + '</span>'
+      + '<span class="due">' + esc(dueLabel(bill)) + '</span></div>'
+      + '<span class="bill-amt">' + esc(listAmount(bill)) + '</span></div>';
+  }
+
+  function listHtml() {
+    var monthly = data.bills.filter(function (b) { return b.cadence !== "yearly"; }).slice().sort(byDay);
+    var yearly = data.bills.filter(function (b) { return b.cadence === "yearly"; }).slice().sort(function (a, b) {
+      return (a.dueMonth || 1) - (b.dueMonth || 1) || a.dueDay - b.dueDay || a.sort - b.sort;
+    });
+    return ''
+      + '<header class="topbar list-head"><div class="brandrow">'
+      + '<button type="button" class="textbtn" data-action="back" style="min-height:48px;font-weight:760;font-size:18px">‹ Back</button>'
+      + '</div><h1>All bills</h1></header>'
+      + '<div class="page">'
+      + '<section class="section"><h2>Every month</h2><div class="bill-list">' + monthly.map(listRow).join("") + '</div></section>'
+      + (yearly.length ? '<section class="section"><h2>Once a year</h2><div class="bill-list">' + yearly.map(listRow).join("") + '</div></section>' : "")
+      + '</div>';
+  }
+
   function setupHtml() {
     const today = todayISO();
     const pays = paydaysAround(today);
@@ -484,6 +538,10 @@
     if (!t) return;
     const action = t.getAttribute("data-action");
     if (action === "setup") return go("setup");
+    if (action === "all-bills") {
+      ui.keepScroll = false;
+      return go("bills");
+    }
     if (action === "back") return go(planMonth);
     if (action === "prev-month" || action === "next-month") {
       ui.notice = "";
