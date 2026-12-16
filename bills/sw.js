@@ -1,5 +1,5 @@
 // Bills only. Clover keeps its own service worker at the site root.
-const CACHE = "bills-shell-2";
+const CACHE = "bills-shell-3";
 const FILES = [
   "./",
   "./index.html",
