@@ -451,7 +451,19 @@
       + '<div class="page">'
       + '<section class="section"><h2>Every month</h2><div class="bill-list">' + monthly.map(listRow).join("") + '</div></section>'
       + (yearly.length ? '<section class="section"><h2>Once a year</h2><div class="bill-list">' + yearly.map(listRow).join("") + '</div></section>' : "")
+      + sportsNote()
       + '</div>';
+  }
+
+  function sportsNote() {
+    return '<section class="section" data-note="youtube-tv-nfl">'
+      + '<h2>Sports package</h2>'
+      + '<div class="note-card">'
+      + '<div class="list-row"><div class="bill-main"><span class="bill-name">YouTube TV NFL</span>'
+      + '<span class="due">3-month package, not yearly</span></div>'
+      + '<span class="bill-amt">$94.50</span></div>'
+      + '<p class="help">Paid in September, October, and November 2026. November was the last payment. This is a reminder, not a bill in your Wednesday deposits. Decide later if you want it again.</p>'
+      + '</div></section>';
   }
 
   function setupHtml() {
