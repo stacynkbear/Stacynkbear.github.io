@@ -80,16 +80,7 @@
         sort: Number.isFinite(Number(b.sort)) ? Number(b.sort) : (i + 1) * 10,
       });
     }
-    const budgets = Array.isArray(obj.budgets) && obj.budgets.length
-      ? obj.budgets.map(function (b, i) {
-        return {
-          id: String((b && b.id) || ("budget-" + i)),
-          name: String((b && b.name) || "Weekly").trim() || "Weekly",
-          amountCents: Math.max(0, Math.round(Number(b && b.amountCents) || 0)),
-          enabled: !!(b && b.enabled),
-        };
-      })
-      : P.defaultBudgets();
+    const budgets = mergeBudgets(obj.budgets);
     const paid = {};
     if (obj.paid && typeof obj.paid === "object") {
       Object.keys(obj.paid).forEach(function (key) {
@@ -123,6 +114,28 @@
       bills: bills,
       paid: paid,
     };
+  }
+
+  function mergeBudgets(saved) {
+    const defaults = P.defaultBudgets();
+    if (!Array.isArray(saved) || !saved.length) return defaults;
+    const list = saved.map(function (b, i) {
+      return {
+        id: String((b && b.id) || ("budget-" + i)),
+        name: String((b && b.name) || "Weekly").trim() || "Weekly",
+        amountCents: Math.max(0, Math.round(Number(b && b.amountCents) || 0)),
+        enabled: !!(b && b.enabled),
+      };
+    });
+    defaults.forEach(function (item) {
+      if (!list.some(function (b) { return b.id === item.id; })) list.push({
+        id: item.id,
+        name: item.name,
+        amountCents: item.amountCents,
+        enabled: item.enabled,
+      });
+    });
+    return list;
   }
 
   function view() {
@@ -436,7 +449,7 @@
     return '<article class="edit"><div class="edit-top">'
       + '<button type="button" class="switch" data-action="budget-toggle" data-id="' + esc(b.id) + '" aria-pressed="' + (b.enabled ? "true" : "false") + '" aria-label="' + esc(b.name) + (b.enabled ? " on" : " off") + '"></button>'
       + '<strong>' + esc(b.name) + '</strong></div>'
-      + '<label class="stack" style="margin-top:10px">Amount each week<input data-field="budget-amount" data-id="' + esc(b.id) + '" inputmode="decimal" value="' + esc(P.dollarsInput(b.amountCents)) + '"></label>'
+      + '<label class="stack" style="margin-top:10px">Amount each week<input data-field="budget-amount" data-id="' + esc(b.id) + '" inputmode="decimal" placeholder="0.00" value="' + (b.amountCents ? esc(P.dollarsInput(b.amountCents)) : "") + '"></label>'
       + '</article>';
   }
 
@@ -687,8 +700,9 @@
   function setBudgetAmount(id, value) {
     const budget = findBudget(id);
     if (!budget) return;
-    const amount = P.parseDollars(value);
-    if (amount == null || amount === undefined) { ui.notice = "Enter a weekly amount."; return render(); }
+    let amount = P.parseDollars(value);
+    if (amount === undefined) { ui.notice = "Enter a weekly amount."; return render(); }
+    if (amount == null) amount = 0;
     budget.amountCents = amount;
     ui.notice = "";
     save();
