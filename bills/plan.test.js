@@ -161,6 +161,24 @@ const withBudget = week("2026-12-02", {
 });
 eq(withBudget.spendingCents, 65156, "weekly budgets add 500");
 eq(withBudget.items.filter((i) => i.kind === "budget").length, 2, "both budgets");
+eq(data.budgets.find((b) => b.id === "other").enabled, false, "other spending starts off");
+eq(data.budgets.find((b) => b.id === "other").amountCents, 0, "other spending starts at 0");
+const otherOn = week("2026-12-16", {
+  startingCents: 103606,
+  anchorISO: "2026-12-16",
+  budgets: data.budgets.map((b) => b.id === "other" ? { id: "other", name: "Other spending", amountCents: 5000, enabled: true } : b),
+});
+eq(otherOn.spendingCents, 269189, "other spending adds 50 to the week");
+eq(otherOn.depositCents, 165583, "other spending is in the deposit");
+eq(otherOn.items.some((i) => i.billId === "other" && i.amountCents === 5000), true, "other spending line");
+const otherZero = week("2026-12-16", {
+  startingCents: 103606,
+  anchorISO: "2026-12-16",
+  budgets: data.budgets,
+});
+eq(otherZero.spendingCents, 264189, "off other spending does not change the week");
+eq(otherZero.depositCents, 160583, "off other spending does not change the deposit");
+eq(bills.find((b) => b.id === "state-tax").amountCents, 150000, "state tax stays 1500");
 
 const bigStart = week("2026-11-25", { startingCents: 1000000 });
 eq(bigStart.depositCents, 0, "10000 covers the Nov 25 week");

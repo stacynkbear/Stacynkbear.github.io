@@ -148,6 +148,7 @@
     return [
       { id: "groceries", name: "Groceries", amountCents: 20000, enabled: false },
       { id: "dispensary", name: "Dispensary", amountCents: 30000, enabled: false },
+      { id: "other", name: "Other spending", amountCents: 0, enabled: false },
     ];
   }
 
