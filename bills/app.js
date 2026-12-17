@@ -4,7 +4,7 @@
   const app = document.getElementById("app");
   let data = load();
   let planMonth = todayISO().slice(0, 7);
-  const ui = { expandedFor: "", expanded: new Set(), notice: "", keepScroll: true, focusBill: "" };
+  const ui = { expanded: new Set(), earlierOpen: false, lookISO: "", notice: "", keepScroll: true, focusBill: "" };
 
   function todayISO() {
     const n = new Date();
@@ -23,7 +23,7 @@
 
   function fresh() {
     const next = P.defaultData();
-    next.anchorISO = P.nextDepositISO(todayISO());
+    next.anchorISO = thisWeekISO();
     return next;
   }
 
@@ -33,7 +33,7 @@
       if (!raw) return fresh();
       const next = normalize(JSON.parse(raw));
       if (!next) return fresh();
-      if (!next.anchorISO) next.anchorISO = P.nextDepositISO(todayISO());
+      if (!next.anchorISO) next.anchorISO = thisWeekISO();
       return next;
     } catch (err) {
       return fresh();
@@ -193,10 +193,20 @@
     }
   }
 
-  function planHtml(year, monthIndex) {
-    planMonth = monthKey(year, monthIndex);
+  function thisWeekISO() {
+    return P.isoFromUTC(P.weekStartUTC(P.utcFromISO(todayISO())));
+  }
+
+  function focusISO() {
+    return ui.lookISO || thisWeekISO();
+  }
+
+  function planHtml() {
     const today = todayISO();
-    const starts = P.monthWeekStarts(year, monthIndex);
+    const focus = focusISO();
+    const focusUtc = P.utcFromISO(focus);
+    const starts = [];
+    for (var i = -6; i <= 4; i++) starts.push(P.isoFromUTC(P.addDays(focusUtc, i * 7)));
     const weeks = P.planWeeks({
       bills: data.bills,
       budgets: data.budgets,
@@ -207,27 +217,91 @@
       paid: data.paid,
       weekStartISOs: starts,
     });
-    ensureExpanded(weeks, planMonth, today);
-    const next = P.nextDepositISO(today);
+    const focusWeek = weeks.filter(function (week) { return week.startISO === focus; })[0];
+    const earlier = weeks.filter(function (week) { return week.startISO < focus; });
+    const later = weeks.filter(function (week) { return week.startISO > focus; });
+    planMonth = focus.slice(0, 7);
     return ''
       + '<header class="topbar">'
-      + '<div class="brandrow"><div class="brand">' + logo() + '<span>Bills</span></div></div>'
-      + '<div class="header-actions">'
-      + '<button type="button" class="widebtn secondary" data-action="all-bills">All bills</button>'
-      + '<button type="button" class="widebtn" data-action="setup">Setup</button>'
-      + '</div>'
-      + '<div class="monthbar">'
-      + '<button type="button" class="iconbtn" data-action="prev-month" aria-label="Previous month">‹</button>'
-      + '<h1>' + esc(P.monthTitle(year, monthIndex)) + '</h1>'
-      + '<button type="button" class="iconbtn" data-action="next-month" aria-label="Next month">›</button>'
-      + '</div></header>'
+      + '<div class="brandrow"><div class="brand">' + logo() + '<span>Bills</span></div>'
+      + '<nav class="toplinks">'
+      + '<button type="button" data-action="all-bills">All bills</button>'
+      + '<button type="button" data-action="setup">Setup</button>'
+      + '</nav></div></header>'
       + '<div class="page">'
       + banners(today)
-      + heroHtml(weeks, year, monthIndex, today, next)
-      + balanceHtml(today)
-      + sumHtml(weeks, year, monthIndex, today)
-      + weeks.map(function (week) { return weekHtml(week, today, next, year, monthIndex); }).join("")
+      + homeCard(focusWeek, focus)
+      + (focusWeek ? openWeek(focusWeek) : "")
+      + later.map(function (week) { return foldedWeek(week); }).join("")
+      + earlierBlock(earlier)
       + '</div>';
+  }
+
+  function homeCard(week, focus) {
+    const value = data.startingCents == null ? "" : P.dollarsInput(data.startingCents);
+    let answer = '<p class="put-amt wait" data-hero-deposit="">Add the bank amount</p>';
+    if (week && week.depositCents != null) {
+      answer = '<p class="put-amt' + (week.depositCents === 0 ? " zero" : "") + '" data-hero-deposit="' + week.depositCents + '">'
+        + esc(P.formatCents(week.depositCents)) + '</p>';
+    }
+    let from = "";
+    if (data.startingCents != null && data.anchorISO !== focus) {
+      from = '<p class="fine">From ' + esc(P.prettyDate(data.anchorISO)) + '</p>';
+    }
+    let payday = "";
+    if (week && week.paydayISO) {
+      payday = '<p class="payday-line">Payday ' + esc(P.prettyDate(week.paydayISO)) + ' · ' + esc(P.formatCents(week.paydayCents)) + ' · counts next Wednesday</p>';
+    }
+    const range = week ? P.prettyRange(week.startISO, week.endISO) : P.prettyDate(focus);
+    return '<section class="card home-card" data-focus="' + esc(focus) + '">'
+      + '<p class="put-label">Put in</p>'
+      + answer
+      + '<div class="stepper">'
+      + '<button type="button" class="iconbtn" data-action="look-prev" aria-label="Earlier Wednesday">‹</button>'
+      + '<p>' + esc(range) + '</p>'
+      + '<button type="button" class="iconbtn" data-action="look-next" aria-label="Later Wednesday">›</button>'
+      + '</div>'
+      + payday
+      + '<label class="stack" for="starting-balance">What\'s in the bank?</label>'
+      + '<input id="starting-balance" data-field="starting" inputmode="decimal" autocomplete="off" placeholder="Amount" value="' + esc(value) + '">'
+      + from
+      + '</section>';
+  }
+
+  function openWeek(week) {
+    return '<section class="week open now" data-week="' + week.startISO + '" data-deposit-cents="' + (week.depositCents == null ? "" : week.depositCents) + '" data-spend-cents="' + week.spendingCents + '" data-payday="' + esc(week.paydayISO || "") + '">'
+      + '<div class="week-body">' + weekBills(week) + '</div></section>';
+  }
+
+  function foldedWeek(week) {
+    const open = ui.expanded.has(week.startISO);
+    const deposit = week.depositCents == null ? "" : P.formatCents(week.depositCents);
+    return '<section class="week' + (open ? " open" : "") + '" data-week="' + week.startISO + '" data-deposit-cents="' + (week.depositCents == null ? "" : week.depositCents) + '" data-spend-cents="' + week.spendingCents + '" data-payday="' + esc(week.paydayISO || "") + '">'
+      + '<button type="button" class="week-toggle" data-action="toggle-week" data-start="' + week.startISO + '" aria-expanded="' + (open ? "true" : "false") + '">'
+      + '<span class="range">' + esc(P.prettyRange(week.startISO, week.endISO)) + '</span>'
+      + '<span class="fold-amt">' + esc(deposit) + '</span></button>'
+      + (open ? '<div class="week-body">' + weekBills(week) + '</div>' : "")
+      + '</section>';
+  }
+
+  function earlierBlock(weeks) {
+    if (!weeks.length) return "";
+    return '<section class="earlier">'
+      + '<button type="button" class="week-toggle" data-action="toggle-earlier" aria-expanded="' + (ui.earlierOpen ? "true" : "false") + '">'
+      + '<span class="range">Earlier weeks</span>'
+      + '<span class="chevron"></span></button>'
+      + (ui.earlierOpen ? weeks.map(foldedWeek).join("") : "")
+      + '</section>';
+  }
+
+  function weekBills(week) {
+    let html = "";
+    if (week.unknownAmount) {
+      const names = week.items.filter(function (item) { return item.needsAmount && item.amountCents === 0; }).map(function (item) { return item.name; });
+      html += '<p class="warn">' + esc(names.join(", ")) + ' still needs an amount.</p>';
+    }
+    html += week.items.map(itemHtml).join("");
+    return html;
   }
 
   function banners(today) {
@@ -236,153 +310,7 @@
       html += '<p class="hint">To keep Bills on your home screen, tap Share, then Add to Home Screen. <button type="button" class="textbtn" data-action="dismiss-hint">OK</button></p>';
     }
     if (ui.notice) html += '<p class="notice" role="status">' + esc(ui.notice) + '</p>';
-    if (data.startingCents != null) {
-      const age = P.utcFromISO(today) - P.utcFromISO(data.anchorISO);
-      if (age > 6 * 86400000) {
-        html += '<p class="stale">This balance is from ' + esc(P.prettyDate(data.anchorISO)) + '. Change it if the account is different now.</p>';
-      }
-    }
     return html;
-  }
-
-  function heroHtml(weeks, year, monthIndex, today, next) {
-    const key = monthKey(year, monthIndex);
-    let week = null;
-    let outside = null;
-    if (key === today.slice(0, 7)) {
-      week = weeks.find(function (w) { return w.startISO === next; }) || null;
-      if (!week) outside = next;
-    } else {
-      const inMonth = weeks.filter(function (w) {
-        const p = P.parts(P.utcFromISO(w.startISO));
-        return p.y === year && p.m === monthIndex;
-      });
-      week = inMonth.find(function (w) { return w.startISO >= today; }) || inMonth[0] || null;
-    }
-    if (outside) {
-      return '<section class="hero"><p class="hero-kicker">Next deposit</p><p class="hero-amount" style="font-size:32px">' + esc(P.prettyDate(outside)) + '</p><p class="hero-sub">That Wednesday is in the next month.</p><button type="button" class="widebtn" data-action="open-month" data-month="' + esc(outside.slice(0, 7)) + '">Show that month</button></section>';
-    }
-    if (!week || week.depositCents == null) {
-      return '<section class="hero" data-hero-deposit=""><p class="hero-kicker">Wednesday deposit</p><p class="hero-amount" style="font-size:34px">Enter your balance</p><p class="hero-sub">The amount to put in shows up once the bank balance is filled in.</p></section>';
-    }
-    const covered = week.depositCents === 0;
-    const unknown = week.unknownAmount ? '<p class="hero-sub">A bill this week still needs an amount.</p>' : "";
-    return '<section class="hero' + (covered ? " covered" : "") + '" data-hero-deposit="' + week.depositCents + '">'
-      + '<p class="hero-kicker">' + (week.startISO === today ? "Deposit today" : "Put in on Wednesday") + '</p>'
-      + '<p class="hero-amount">' + esc(P.formatCents(week.depositCents)) + '</p>'
-      + '<p class="hero-sub">' + esc(P.prettyRange(week.startISO, week.endISO)) + (covered ? ". Nothing to put in. The bills are covered." : "") + '</p>'
-      + unknown
-      + '</section>';
-  }
-
-  function balanceHtml(today) {
-    const value = data.startingCents == null ? "" : P.dollarsInput(data.startingCents);
-    return '<section class="card balance">'
-      + '<label class="stack" for="starting-balance">In the bank before you deposit</label>'
-      + '<input id="starting-balance" data-field="starting" inputmode="decimal" autocomplete="off" placeholder="Amount" value="' + esc(value) + '">'
-      + '<div class="stepper">'
-      + '<button type="button" class="iconbtn" data-action="anchor-prev" aria-label="Earlier Wednesday">‹</button>'
-      + '<p>' + esc(P.prettyDate(data.anchorISO)) + '</p>'
-      + '<button type="button" class="iconbtn" data-action="anchor-next" aria-label="Later Wednesday">›</button>'
-      + '</div>'
-      + '<label class="stack" for="anchor-date" style="margin-top:12px">Or pick a date</label>'
-      + '<input id="anchor-date" type="date" data-field="anchor-date" value="' + esc(data.anchorISO) + '">'
-      + '<button type="button" class="textbtn" data-action="anchor-this" style="min-height:44px;padding:0;font-weight:760">Use ' + esc(P.prettyDate(P.nextDepositISO(today))) + '</button>'
-      + '<p class="help">This is the balance before you move money in that Wednesday morning. Leftover carries to the next Wednesday. A Friday paycheck is counted the Wednesday after it lands, not on the day you deposit. Checking a bill paid takes it off that week and the deposit right away. The balance you typed stays the same.</p>'
-      + '</section>';
-  }
-
-  function sumHtml(weeks, year, monthIndex, today) {
-    if (data.startingCents == null) {
-      return '<p class="sumrow"><span>Still to put in</span><strong>Need balance</strong></p>';
-    }
-    let sum = 0;
-    let any = false;
-    let unknown = false;
-    weeks.forEach(function (week) {
-      const p = P.parts(P.utcFromISO(week.startISO));
-      if (p.y !== year || p.m !== monthIndex) return;
-      if (week.startISO < today) return;
-      if (week.depositCents == null) return;
-      sum += week.depositCents;
-      any = true;
-      if (week.unknownAmount) unknown = true;
-    });
-    if (!any) return '<p class="sumrow"><span>Still to put in</span><strong>' + esc(P.monthTitle(year, monthIndex).split(" ")[0]) + ' is done</strong></p>';
-    return '<p class="sumrow"><span>Still to put in</span><strong data-month-deposit="' + sum + '">' + esc(P.formatCents(sum)) + '</strong></p>'
-      + (unknown ? '<p class="help">A week below is missing an amount, so this can come out short.</p>' : "");
-  }
-
-  function ensureExpanded(weeks, key, today) {
-    if (ui.expandedFor === key) return;
-    ui.expandedFor = key;
-    ui.expanded = new Set();
-    weeks.forEach(function (week) {
-      if (week.endISO >= today) ui.expanded.add(week.startISO);
-    });
-    if (!ui.expanded.size && weeks.length) ui.expanded.add(weeks[weeks.length - 1].startISO);
-  }
-
-  function weekHtml(week, today, next, year, monthIndex) {
-    const open = ui.expanded.has(week.startISO);
-    const p = P.parts(P.utcFromISO(week.startISO));
-    const inMonth = p.y === year && p.m === monthIndex;
-    let flag = "";
-    let cls = "week";
-    if (week.startISO === today) { flag = "Deposit today"; cls += " today"; }
-    else if (week.startISO === next) { flag = "Next deposit"; cls += " next"; }
-    else if (today >= week.startISO && today <= week.endISO) { flag = "This week"; cls += " today"; }
-    if (!inMonth) flag = (flag ? flag + " · " : "") + "Wednesday is in " + P.MONTHS[p.m];
-    if (open) cls += " open";
-    const paid = week.items.filter(function (item) { return data.paid[item.key]; }).length;
-    const deposit = week.depositCents == null ? "" : P.formatCents(week.depositCents);
-    return '<section class="' + cls + '" data-week="' + week.startISO + '" data-deposit-cents="' + (week.depositCents == null ? "" : week.depositCents) + '" data-spend-cents="' + week.spendingCents + '" data-payday="' + esc(week.paydayISO || "") + '">'
-      + '<button type="button" class="week-toggle" data-action="toggle-week" data-start="' + week.startISO + '" aria-expanded="' + (open ? "true" : "false") + '">'
-      + '<span><span class="flag">' + esc(flag) + '</span><span class="range">' + esc(P.prettyRange(week.startISO, week.endISO)) + '</span>'
-      + '<span class="paidcount">' + paid + ' of ' + week.items.length + ' paid' + (deposit ? " · " + esc(deposit) : "") + '</span></span>'
-      + '<span class="chevron"></span></button>'
-      + (open ? '<div class="week-body">' + weekBody(week) + '</div>' : '')
-      + '</section>';
-  }
-
-  function weekBody(week) {
-    let html = "";
-    if (week.paydayISO) {
-      html += '<p class="pill"><span>Payday ' + esc(P.prettyDate(week.paydayISO)) + '</span><span>' + esc(P.formatCents(week.paydayCents)) + '</span></p>';
-      html += '<p class="deposit-note">This paycheck is added next Wednesday, not to this deposit.</p>';
-    }
-    if (week.depositCents == null) {
-      if (week.startISO < data.anchorISO) {
-        html += '<p class="need-balance">This Wednesday is before ' + esc(P.prettyDate(data.anchorISO)) + '. Move the starting Wednesday back to see a deposit.</p>';
-      } else {
-        html += '<p class="need-balance">Enter the bank balance above to see the deposit.</p>';
-      }
-    } else {
-      const covered = week.depositCents === 0;
-      html += '<p class="deposit-label">Deposit Wednesday</p>';
-      html += '<p class="deposit-amt' + (covered ? " zero" : "") + '">' + (covered ? "Covered" : esc(P.formatCents(week.depositCents))) + '</p>';
-      html += '<div class="math">';
-      html += '<div><span>In the bank before</span><b>' + esc(P.formatCents(week.moneyInCents)) + '</b></div>';
-      html += '<div><span>This week</span><b>' + esc(P.formatCents(week.spendingCents)) + '</b></div>';
-      html += '<div><span>Left for next Wednesday</span><b>' + esc(P.formatCents(week.leftoverCents)) + '</b></div>';
-      html += '</div>';
-      html += '<p class="deposit-note">' + esc(moneyDetail(week)) + '</p>';
-    }
-    if (week.unknownAmount) {
-      const names = week.items.filter(function (item) { return item.needsAmount && item.amountCents === 0; }).map(function (item) { return item.name; });
-      html += '<p class="warn">' + esc(names.join(", ")) + ' still needs an amount, so this deposit may be short.</p>';
-    }
-    html += week.items.map(itemHtml).join("");
-    return html;
-  }
-
-  function moneyDetail(week) {
-    if (week.isAnchor) return "This is the balance you entered for this Wednesday.";
-    const bits = [];
-    if (week.fromLeftoverCents) bits.push(P.formatCents(week.fromLeftoverCents) + " left over");
-    if (week.fromPaycheckCents) bits.push(P.formatCents(week.fromPaycheckCents) + " paycheck");
-    if (!bits.length) return "Nothing carried in from last week.";
-    return bits.join(" and ") + " from last week.";
   }
 
   function itemHtml(item) {
@@ -565,6 +493,19 @@
     if (action === "open-month") {
       ui.keepScroll = false;
       return go(t.getAttribute("data-month"));
+    }
+    if (action === "look-prev" || action === "look-next") {
+      const cur = focusISO();
+      const delta = action === "look-next" ? 7 : -7;
+      ui.lookISO = P.isoFromUTC(P.addDays(P.utcFromISO(cur), delta));
+      ui.expanded = new Set();
+      ui.earlierOpen = false;
+      ui.keepScroll = false;
+      return render();
+    }
+    if (action === "toggle-earlier") {
+      ui.earlierOpen = !ui.earlierOpen;
+      return render();
     }
     if (action === "anchor-prev" || action === "anchor-next") {
       const delta = action === "next" || action === "anchor-next" ? 7 : -7;
