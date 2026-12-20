@@ -96,7 +96,7 @@ async function cachedNavigation(request) {
   // Single-page app: any unknown route still boots the app shell.
   const shell = (await cache.match("/")) || (await cache.match("/index.html"))
   if (shell) return shell
-  return new Response("Clover is not available offline yet. Open it once while you have a signal.", {
+  return new Response("Stacy's Kitchen is not available offline yet. Open it once while you have a signal.", {
     status: 503,
     headers: { "Content-Type": "text/plain; charset=utf-8" },
   })
