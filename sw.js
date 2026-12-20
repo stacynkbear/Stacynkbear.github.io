@@ -1,28 +1,15 @@
-// Cache name follows precache.json so a recipe publish replaces the old shell.
-// Current shell: 7c4e91ab2d08
+// Clover service worker (single-page build).
+// Faithful adaptation of the original precaching service worker: the app
+// shell is cached at install so Clover works offline and stays installable.
+// The cache name follows precache.json so a new deploy replaces the old shell.
 const FALLBACK_URLS = [
   "/",
   "/index.html",
-  "/recipes/",
-  "/recipes/index.html",
-  "/recipes/new/",
-  "/recipes/new/index.html",
-  "/recipes/view/",
-  "/recipes/view/index.html",
-  "/recipes/edit/",
-  "/recipes/edit/index.html",
-  "/pantry/",
-  "/pantry/index.html",
-  "/grocery/",
-  "/grocery/index.html",
-  "/settings/",
-  "/settings/index.html",
   "/manifest.webmanifest",
-  "/icon-192.png",
-  "/icon-512.png",
-  "/icon-maskable.png",
-  "/apple-touch-icon.png",
-  "/icon.png",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/icon-maskable.png",
+  "/icons/apple-touch-icon.png",
 ]
 
 let activeCache = "clover-shell"
@@ -43,7 +30,7 @@ self.addEventListener("install", (event) => {
           }
         }
       } catch {
-        // The dev server has no precache list. Known routes are enough to install.
+        // No precache list (dev server). Known routes are enough to install.
       }
       const cache = await caches.open(activeCache)
       await Promise.all(
@@ -77,12 +64,16 @@ self.addEventListener("activate", (event) => {
 
 function isStaticAsset(url) {
   return (
-    url.pathname.startsWith("/_next/") ||
+    url.pathname.startsWith("/assets/") ||
+    url.pathname.startsWith("/fonts/") ||
+    url.pathname.startsWith("/recipe-photos/") ||
+    url.pathname.startsWith("/icons/") ||
     url.pathname.endsWith(".png") ||
     url.pathname.endsWith(".webmanifest") ||
     url.pathname.endsWith(".woff2") ||
     url.pathname.endsWith(".css") ||
     url.pathname.endsWith(".js") ||
+    url.pathname.endsWith(".jpg") ||
     url.pathname.endsWith(".ico")
   )
 }
@@ -95,14 +86,16 @@ async function currentCache() {
 
 async function cachedNavigation(request) {
   const cache = await currentCache()
-  const url = new URL(request.url)
-  let path = url.pathname
+  let path = new URL(request.url).pathname
   if (!path.endsWith("/")) path = `${path}/`
-  const candidates = [request, path, `${path}index.html`, url.pathname, "/"]
+  const candidates = [request, path, `${path}index.html`, "/"]
   for (const candidate of candidates) {
     const hit = await cache.match(candidate)
     if (hit) return hit
   }
+  // Single-page app: any unknown route still boots the app shell.
+  const shell = (await cache.match("/")) || (await cache.match("/index.html"))
+  if (shell) return shell
   return new Response("Clover is not available offline yet. Open it once while you have a signal.", {
     status: 503,
     headers: { "Content-Type": "text/plain; charset=utf-8" },
@@ -115,6 +108,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
 
+  // Navigations: network first so deploys show up, cache fallback offline.
   if (request.mode === "navigate") {
     event.respondWith(
       (async () => {
@@ -133,6 +127,7 @@ self.addEventListener("fetch", (event) => {
     return
   }
 
+  // Static assets: cache first, fill the cache on first use.
   if (!isStaticAsset(url)) return
 
   event.respondWith(
